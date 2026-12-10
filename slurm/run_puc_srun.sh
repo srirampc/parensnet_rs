@@ -59,7 +59,7 @@ echo ---------------------------------------
 if [ -z "$NPR" ]; then 
 SRUN_ARGS="-n $NP"
 else
-SRUN_ARGS="-n $NP --ntasks-per-node=$NPR"
+SRUN_ARGS="--ntasks-per-node=$NPR --ntasks=$NP"
 #
 #MPI_ARGS="--npernode $NPR"
 #MPI_ARGS="--map-by node"

@@ -4,6 +4,7 @@ nroundup: 3
 output_file: "./out/rsc.1k/rsc.100K.1K.gb_grn.h5"
 #mode: gb_grn
 mode: cv_gb
+n_workers: 0
 gbm_params:
   verbose: 0
   num_threads: 2

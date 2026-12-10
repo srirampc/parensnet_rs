@@ -81,7 +81,7 @@ fn mpi_cv_gbn_for(
 
     let config = CVConfig {
         n_sample_genes: args.n_sample_genes,
-        n_threads: args.n_threads,
+        n_workers: args.n_workers,
         params,
         ..Default::default()
     };

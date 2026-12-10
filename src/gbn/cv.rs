@@ -24,8 +24,8 @@ use anyhow::Result;
 use mpi::traits::CommunicatorCollectives;
 use ndarray::{ArrayView1, ArrayView2};
 use rand::seq::SliceRandom;
-use sope::{bcast::bcast, collective::allgatherv_full_vec};
-use std::{fmt::Display, ops::Range};
+use sope::{bcast::bcast, collective::allgatherv_full_vec, gather_debug};
+use std::{env, fmt::Display, ops::Range};
 
 use super::{CVConfig, GBMParams, train_with_early_stopping};
 use crate::{
@@ -434,18 +434,23 @@ impl<'a> DistCVConfig<'a> {
     ///
     /// A configured value of `0` means "one thread per available
     /// core"; the result is always at least `1`.
-    fn n_threads(&self) -> usize {
-        match self.config.n_threads {
-            0 => std::thread::available_parallelism()
-                .map(|n| n.get())
-                .unwrap_or(1),
+    fn n_workers(&self) -> usize {
+        let n_cores: usize = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
+
+        match self.config.n_workers {
+            0 => match env::var("PARENSNET_N_WORKERS") {
+                Ok(v) => v.parse::<usize>().map_or(n_cores, |rv| rv),
+                Err(_) => n_cores,
+            },
             n => n,
         }
     }
 
     /// Construct the [`GBMParams`] used by every CV booster.
     ///
-    /// When the rank-local loop is multi-threaded ([`Self::n_threads`]
+    /// When the rank-local loop is multi-threaded ([`Self::n_workers`]
     /// is greater than `1`), LightGBM's own thread count is forced to
     /// `1` so the two levels of parallelism do not oversubscribe the
     /// cores.
@@ -455,7 +460,7 @@ impl<'a> DistCVConfig<'a> {
             num_iterations: self.config.max_rounds,
             ..self.config.params.clone()
         };
-        if self.n_threads() > 1 {
+        if self.n_workers() > 1 {
             params.num_threads = 1;
         }
         params
@@ -559,6 +564,7 @@ fn run_segment_chunk(
     let n_runs: usize = segments.iter().map(|s| s.fend - s.fstart).sum();
     let mut results = Vec::with_capacity(n_runs);
 
+
     for seg in segments {
         let tgt_id = tgt_genes[seg.sample_id];
         let tgt_label = run_tgt_set.column(tgt_id)?;
@@ -599,7 +605,7 @@ fn run_segment_chunk(
 ///
 /// Splits the rank's [`DistCVConfig::segments`] (gene-contiguous run
 /// stretches) into contiguous chunks and processes them one chunk per
-/// worker thread when [`CVConfig::n_threads`] is greater than one, or on
+/// worker thread when [`CVConfig::n_workers`] is greater than one, or on
 /// the calling thread otherwise. Because chunks are contiguous, each
 /// sampled gene's [`KFold`] is built once per thread.
 ///
@@ -612,6 +618,7 @@ fn dist_cross_validate(
     run_tgt_set: &GeneSetAD<f32>,
     tgt_genes: &[usize],
     config: &DistCVConfig,
+    mpi_ifx: &CommIfx,
 ) -> Result<Vec<usize>> {
     let gb_params = config.gbm_params();
     let params = gb_params.as_json_with_seed();
@@ -625,9 +632,15 @@ fn dist_cross_validate(
     }
 
     // Never spawn more threads than there are segments to process.
-    let n_threads = config.n_threads().min(segments.len()).max(1);
+    let n_workers = config.n_workers().min(segments.len()).max(1);
+    let ntfs = segments.iter().filter(|sx| tf_set.contains( sx.sample_id)).count();
+    gather_debug!(
+        mpi_ifx.comm() ;
+        "Running {} targets ({} TFs) with {} workers",
+        segments.len(), ntfs, n_workers
+    );
 
-    let chunk_results: Result<Vec<Vec<(usize, usize)>>> = if n_threads == 1 {
+    let chunk_results: Result<Vec<Vec<(usize, usize)>>> = if n_workers == 1 {
         // Sequential fast path: no scoped threads, no extra bookkeeping.
         run_segment_chunk(
             tf_set,
@@ -640,7 +653,7 @@ fn dist_cross_validate(
         )
         .map(|r| vec![r])
     } else {
-        let chunk_size = segments.len().div_ceil(n_threads);
+        let chunk_size = segments.len().div_ceil(n_workers);
         let params_ref = &params;
         let es_params_ref = &es_params;
         std::thread::scope(|scope| {
@@ -726,7 +739,7 @@ pub fn mpi_cv_gbm(
     }
 
     let local_rounds =
-        dist_cross_validate(tf_set, &run_tgt_set, &s_genes, &d_config)?;
+        dist_cross_validate(tf_set, &run_tgt_set, &s_genes, &d_config, &mpi_ifx)?;
 
     if log::log_enabled!(log::Level::Info) {
         mpi_ifx.comm().barrier();

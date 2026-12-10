@@ -57,9 +57,11 @@ printenv | grep -E 'MPI'
 echo ---------------------------------------
 
 if [ -z "$NPR" ]; then 
-SRUN_ARGS="-n $NP"
+NTP_ARGS=""
+NP_ARGS="-n $NP"
 else
-SRUN_ARGS="-n $NP --ntasks-per-node=$NPR"
+NTP_ARGS="--ntasks-per-node=$NPR"
+NP_ARGS="--ntasks=$NP"
 #
 #MPI_ARGS="--npernode $NPR"
 #MPI_ARGS="--map-by node"
@@ -76,12 +78,12 @@ export RUST_LOG
 echo "mpirun PATH     :: $(which mpirun)"
 echo "LD_LIBRARY_PATH :: $LD_LIBRARY_PATH" 
 echo "RUST_LOG        :: $RUST_LOG" 
-echo srun --mpi=pmix "$SRUN_ARGS" "$P_EXE" "$P_CFG"
+echo srun --mpi=pmix "$NTP_ARGS" "$NP_ARGS" "$P_EXE" "$P_CFG"
 ldd $P_EXE
 $P_EXE --help
 #mpirun --help
 unset LUA_PATH
 unset LUA_CPATH
-srun  --mpi=pmix "$SRUN_ARGS" "$P_EXE" "$P_CFG"
+srun  --mpi=pmix "$NTP_ARGS" "$NP_ARGS" "$P_EXE" "$P_CFG"
 
 spack unload openmpi hdf5

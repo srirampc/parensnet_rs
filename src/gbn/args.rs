@@ -269,11 +269,11 @@ pub struct CVConfig {
     /// Number of worker threads each rank uses to process its slice
     /// of the CV run list. `0` means "one thread per available CPU
     /// core" ([`std::thread::available_parallelism`]); the default is
-    /// `1` (sequential, see [`CVConfig::default_n_threads`]). When this
+    /// `1` (sequential, see [`CVConfig::default_n_workers`]). When this
     /// is greater than `1`, the LightGBM thread count is forced to `1`
     /// so the two levels of parallelism do not oversubscribe cores.
-    #[serde(default = "CVConfig::default_n_threads")]
-    pub n_threads: usize,
+    #[serde(default = "CVConfig::default_n_workers")]
+    pub n_workers: usize,
 }
 
 impl Default for CVConfig {
@@ -288,7 +288,7 @@ impl Default for CVConfig {
             score_tolerance: 1e-4,
             params: GBMParams::default(),
             cv_seed: Self::default_cv_seed(),
-            n_threads: Self::default_n_threads(),
+            n_workers: Self::default_n_workers(),
         }
     }
 }
@@ -311,49 +311,53 @@ impl CVConfig {
         72
     }
 
-    /// Default for [`Self::n_threads`] (`1`, fully sequential).
-    fn default_n_threads() -> usize {
+    /// Default for [`Self::n_workers`] (`1`, fully sequential).
+    fn default_n_workers() -> usize {
         1
     }
 }
 
-/// Default for [`GBGRNArgs::gene_id_col`] (`"_index"`).
-fn default_gene_id_col() -> String {
-    "_index".to_string()
-}
+struct DefaultGBGRNArgs {}
 
-/// Default for [`GBGRNArgs::nroundup`] (`4`); decimal places retained
-/// when rounding the expression matrix.
-fn default_roundup() -> usize {
-    4
-}
+impl DefaultGBGRNArgs {
+    /// Default for [`GBGRNArgs::gene_id_col`] (`"_index"`).
+    fn gene_id_col() -> String {
+        "_index".to_string()
+    }
 
-/// Default for [`GBGRNArgs::importance_filter`] (`Some(0.0)`); keep
-/// every edge with strictly positive importance.
-fn default_filter() -> Option<f64> {
-    Some(0.0)
-}
+    /// Default for [`GBGRNArgs::nroundup`] (`4`); decimal places retained
+    /// when rounding the expression matrix.
+    fn roundup() -> usize {
+        4
+    }
 
-/// Default for [`GBGRNArgs::n_sample_genes`] (`200`).
-fn default_n_samples() -> usize {
-    200
-}
+    /// Default for [`GBGRNArgs::importance_filter`] (`Some(0.0)`); keep
+    /// every edge with strictly positive importance.
+    fn filter() -> Option<f64> {
+        Some(0.0)
+    }
 
-/// Default for [`GBGRNArgs::n_threads`] (`1`); the CV stage runs
-/// sequentially on each rank unless explicitly overridden.
-fn default_n_threads() -> usize {
-    1
-}
+    /// Default for [`GBGRNArgs::n_sample_genes`] (`200`).
+    fn n_samples() -> usize {
+        200
+    }
 
-/// Default for [`GBGRNArgs::skip_cv`] (`false`); run the CV step.
-fn default_skip_cv() -> bool {
-    false
-}
+    /// Default for [`GBGRNArgs::n_workers`] (`1`); the CV stage runs
+    /// sequentially on each rank unless explicitly overridden.
+    fn n_workers() -> usize {
+        1
+    }
 
-/// Default for [`GBGRNArgs::num_iterations`] (`32`); used when
-/// [`GBGRNArgs::skip_cv`] is `true`.
-fn default_num_iterations() -> usize {
-    32
+    /// Default for [`GBGRNArgs::skip_cv`] (`false`); run the CV step.
+    fn skip_cv() -> bool {
+        false
+    }
+
+    /// Default for [`GBGRNArgs::num_iterations`] (`32`); used when
+    /// [`GBGRNArgs::skip_cv`] is `true`.
+    fn num_iterations() -> usize {
+        32
+    }
 }
 
 /// Top-level configuration for a GBN workflow run.
@@ -386,14 +390,13 @@ pub struct GBGRNArgs {
     pub mode: RunMode,
 
     /// Name of the `var/<column>` dataset holding gene identifiers
-    /// in the AnnData file. Defaults to `"_index"` (see
-    /// [`default_gene_id_col`]).
-    #[serde(default = "default_gene_id_col")]
+    /// in the AnnData file.
+    #[serde(default = "DefaultGBGRNArgs::gene_id_col")]
     pub gene_id_col: String,
 
     /// Decimal places used for rounding the expression matrix at
-    /// load time. Default `4` (see [`default_roundup`]).
-    #[serde(default = "default_roundup")]
+    /// load time.
+    #[serde(default = "DefaultGBGRNArgs::roundup")]
     pub nroundup: usize,
 
     /// Logging verbosity. Default [`LogLevel::Off`].
@@ -402,8 +405,7 @@ pub struct GBGRNArgs {
 
     /// Optional importance threshold applied when materialising the
     /// network: edges with `importance <= threshold` are dropped.
-    /// Default `Some(0.0)` (see [`default_filter`]).
-    #[serde(default = "default_filter")]
+    #[serde(default = "DefaultGBGRNArgs::filter")]
     pub importance_filter: Option<f64>,
 
     /// LightGBM hyper-parameters used by the production GRN run.
@@ -411,26 +413,25 @@ pub struct GBGRNArgs {
     #[serde(default)]
     pub gbm_params: GBMParams,
 
-    /// Number of target genes sampled for the CV stage. Default
-    /// `200` (see [`default_n_samples`]).
-    #[serde(default = "default_n_samples")]
+    /// Number of target genes sampled for the CV stage.
+    #[serde(default = "DefaultGBGRNArgs::n_samples")]
     pub n_sample_genes: usize,
 
     /// Number of worker threads each rank uses for the CV stage (see
-    /// [`CVConfig::n_threads`]). `0` means "one thread per available
-    /// core"; default `1` (sequential, see [`default_n_threads`]).
-    #[serde(default = "default_n_threads")]
-    pub n_threads: usize,
+    /// [`CVConfig::n_workers`]). `0` means "one thread per available
+    /// core"; default `1` (sequential, see [`default_n_workers`]).
+    #[serde(default = "DefaultGBGRNArgs::n_workers")]
+    pub n_workers: usize,
 
     /// When `true`, skip the CV stage and use
     /// [`Self::num_iterations`] directly for the production run.
     /// Default `false` (see [`default_skip_cv`]).
-    #[serde(default = "default_skip_cv")]
+    #[serde(default = "DefaultGBGRNArgs::skip_cv")]
     pub skip_cv: bool,
 
     /// Boosting-round count used when [`Self::skip_cv`] is `true`.
     /// Ignored otherwise (the CV median takes precedence). Default
     /// `32` (see [`default_num_iterations`]).
-    #[serde(default = "default_num_iterations")]
+    #[serde(default = "DefaultGBGRNArgs::num_iterations")]
     pub num_iterations: usize,
 }
