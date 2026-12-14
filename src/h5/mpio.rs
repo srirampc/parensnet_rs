@@ -8,7 +8,10 @@
 //! Write functions compute global sizes and per-rank offsets via
 //! `allreduce_sum`/`exclusive_scan` before collective slice writes.
 
-use hdf5::H5Type;
+use hdf5::{
+    H5Type,
+    plist::{DatasetTransferBuilder, dataset_transfer::MpioTransferMode},
+};
 use mpi::collective::SystemOperation;
 use mpi::traits::AsRaw;
 use ndarray::{Array1, Array2};
@@ -87,8 +90,13 @@ pub fn block_read1d_ds<T: H5Type>(
     } else {
         InterleavedDist::new(h_ds.shape()[0], mcx.size, mcx.rank).range()
     };
-    let rdata: ndarray::Array1<T> =
-        h_ds.as_reader().coll_read_slice_1d(ndarray::s![srange])?;
+    let dxfer = DatasetTransferBuilder::new()
+        .mpio(MpioTransferMode::Independent)
+        .finish()?;
+    let rdata: ndarray::Array1<T> = h_ds
+        .as_reader()
+        .transfer(&dxfer)
+        .read_slice_1d(ndarray::s![srange])?;
     cond_debug!(mcx.rank == 0 ; "RShape :: {:?} ", rdata.shape());
     Ok(rdata)
 }
@@ -139,9 +147,13 @@ pub fn block_read2d_ds<T: H5Type>(
         InterleavedDist::new(h_ds.shape()[0], mcx.size, mcx.rank).range()
     };
 
-    let rdata: ndarray::Array2<T> = h_ds
-        .as_reader()
-        .coll_read_slice_2d(ndarray::s![srange, ..])?;
+    let dxfer = DatasetTransferBuilder::new()
+        .mpio(MpioTransferMode::Independent)
+        .finish()?;
+    let h_reader = h_ds.as_reader().transfer(&dxfer);
+
+    let rdata: ndarray::Array2<T> =
+        h_reader.read_slice_2d(ndarray::s![srange, ..])?;
     cond_debug!(mcx.rank == 0 ; "RShape :: {:?} ", rdata.shape());
     Ok(rdata)
 }
@@ -188,13 +200,18 @@ pub fn block_write1d<T: H5Type>(
     let b_start =
         exclusive_scan(&(data.len()), mcx.comm(), SystemOperation::sum());
     let b_end = b_start + data.len();
+
+    let dxfer = DatasetTransferBuilder::new()
+        .mpio(MpioTransferMode::Collective)
+        .finish()?;
     h_group
         .new_dataset_builder()
         .empty::<T>()
         .shape(hdf5::Extents::from(n_data))
         .create(dsname)?
         .as_writer()
-        .coll_write_slice(data, ndarray::s![b_start..b_end])?;
+        .transfer(&dxfer)
+        .write_slice(data, ndarray::s![b_start..b_end])?;
     Ok(())
 }
 
@@ -214,13 +231,18 @@ pub fn block_write2d<T: H5Type>(
     let row_start =
         exclusive_scan(&(data.nrows()), mcx.comm(), SystemOperation::sum());
     let row_end = row_start + data.nrows();
+
+    let dxfer = DatasetTransferBuilder::new()
+        .mpio(MpioTransferMode::Collective)
+        .finish()?;
     h_group
         .new_dataset_builder()
         .empty::<T>()
         .shape(hdf5::Extents::from([n_rows, data.ncols()]))
         .create(dsname)?
         .as_writer()
-        .coll_write_slice(data, ndarray::s![row_start..row_end, ..])?;
+        .transfer(&dxfer)
+        .write_slice(data, ndarray::s![row_start..row_end, ..])?;
     Ok(())
 }
 
@@ -271,7 +293,12 @@ pub fn read_range_data<T: H5Type + Clone>(
     let h5fptr = open_file(cx, h5path)?;
     let ds = h5fptr.dataset(ds_name)?;
     let selection = ndarray::s![rbounds, cbounds];
-    let rdata: Array2<T> = ds.as_reader().indi_read_slice_2d(selection)?;
+
+    let dxfer = DatasetTransferBuilder::new()
+        .mpio(MpioTransferMode::Independent)
+        .finish()?;
+    let rdata: Array2<T> =
+        ds.as_reader().transfer(&dxfer).read_slice_2d(selection)?;
     Ok(rdata)
 }
 
@@ -291,7 +318,12 @@ pub fn read2d_row_slice<T: H5Type + Clone>(
     let h5fptr = open_file(cx, h5path)?;
     let ds = h5fptr.dataset(ds_name)?;
     let selection = ndarray::s![row, cbounds];
-    let rdata = ds.as_reader().indi_read_slice_1d(selection)?;
+
+    let dxfer = DatasetTransferBuilder::new()
+        .mpio(MpioTransferMode::Independent)
+        .finish()?;
+
+    let rdata = ds.as_reader().transfer(&dxfer).read_slice_1d(selection)?;
     Ok(rdata)
 }
 
@@ -311,9 +343,13 @@ pub fn read2d_slice_of_rows<T: H5Type + Clone + Zero>(
     let h5f_ptr = open_file(cx, h5path)?;
     let ds = h5f_ptr.dataset(ds_name)?;
     let mut r_mat = Array2::<T>::zeros([row_indices.len(), col_bounds.len()]);
+    let dxfer = DatasetTransferBuilder::new()
+        .mpio(MpioTransferMode::Independent)
+        .finish()?;
+
     for (i, row_index) in row_indices.iter().enumerate() {
         let selection = ndarray::s![*row_index, col_bounds.clone()];
-        let r_slice = ds.as_reader().indi_read_slice_1d(selection)?;
+        let r_slice = ds.as_reader().transfer(&dxfer).read_slice_1d(selection)?;
         r_mat.row_mut(i).assign(&r_slice);
     }
     Ok(r_mat)

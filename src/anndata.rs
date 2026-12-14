@@ -25,6 +25,7 @@
 use anyhow::{Ok, Result};
 use hdf5::{
     self, Error as H5Error, File, H5Type,
+    plist::{DatasetTransferBuilder, dataset_transfer::MpioTransferMode},
     types::{VarLenAscii, VarLenUnicode},
 };
 use ndarray::{Array1, Array2};
@@ -35,7 +36,7 @@ use thiserror::Error;
 
 use crate::{
     comm::CommIfx,
-    cond_info, cond_debug, cond_warn,
+    cond_debug, cond_info, cond_warn,
     h5::{io, mpio},
     util::{around, read_csv_column},
 };
@@ -270,7 +271,12 @@ impl AnnData {
     ) -> Result<Array2<T>> {
         let ds = self.open_mpio(cx)?.dataset("X")?;
         let selection = ndarray::s![..self.nobs, cbounds];
-        let rdata: Array2<T> = ds.as_reader().indi_read_slice_2d(selection)?;
+
+        let dxfer = DatasetTransferBuilder::new()
+            .mpio(MpioTransferMode::Independent)
+            .finish()?;
+        let rdata: Array2<T> =
+            ds.as_reader().transfer(&dxfer).read_slice_2d(selection)?;
         Ok(rdata)
     }
 

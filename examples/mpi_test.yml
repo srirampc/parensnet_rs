@@ -1,9 +1,10 @@
-hdf_in: "data/adata.20k.500.H100.par_puc.h5"
-misi_file: "/localscratch/schockalingam6/tmp/pbmc20k.500/adata.20k.500.misidata.h5"
+hdf_in: "data/pbmc/adata.20k.500.H100.par_puc.h5"
+misi_file: "data/pbmc/adata.20k.500.misidata.h5"
 hdf_out: "tmp/test_write.h5"
 hdf_out2: "tmp/test_write2.h5"
 nsamples: 4
 nrounds: 6
 nvars: 500
 tests:
+  - h5
   - slice_reads

@@ -41,6 +41,8 @@ pub enum Test {
     PairDist,
     #[serde(alias = "slice_reads")]
     SliceReads,
+    #[serde(alias = "slice_reads_large")]
+    SliceReadsLarge,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -456,6 +458,8 @@ fn run(mcx: &CommIfx, args: CLIArgs) -> Result<()> {
             Test::SliceReads => {
                 test_read2d_row_slice(mcx)?;
                 test_read2d_slice_of_rows(mcx)?;
+            }
+            Test::SliceReadsLarge => {
                 test_read2d_slice_of_rows_large(mcx)?;
             }
         }

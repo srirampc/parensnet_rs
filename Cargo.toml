@@ -6,9 +6,8 @@ readme = "README.md"
 license = "Apache-2.0"
 description = "Parallel Ensemble Network Construction for single-cell data"
 repository = "https://github.com/srirampc/parensnet_rs"
-# TODO:: Add documentation and create homepage
+# TODO:: Add documentation
 documentation = "https://github.com/srirampc/parensnet_rs"
-homepage = "https://github.com/srirampc/parensnet_rs"
 
 [dependencies]
 anyhow = "1.0.100"
@@ -16,11 +15,11 @@ clap = { version = "4.5.54", features = ["derive"] }
 csv = "1.4.0"
 chrono = "0.4.43"
 env_logger = "0.11.8"
-flate2 = "1.1.5"
-itertools = "0.14.0"
-hdf5 = { path = "ext/hdf5-rust/hdf5", package = "hdf5-metno", features = [
-    "mpio",
-] }
+itertools = "0.15.0"
+hdf5 = { package = "hdf5-metno", version = "0.15.4", features = ["mpio"] }
+# hdf5 = { path = "ext/hdf5-rust/hdf5", package = "hdf5-metno", features = [
+#     "mpio",
+# ] }
 lazy_static = "1.5.0"
 lightgbm3 = { path = "ext/lightgbm3-rs" }
 #lightgbm3 = "1.0.10"
@@ -36,10 +35,12 @@ num = "0.4"
 rand = "0.10.0"
 serde = { version = "1.0.228", features = ["derive", "std"] }
 serde_json = "1.0"
-serde-saphyr = "0.0.23"
+#serde-saphyr = "0.0.23"
+serde-saphyr = "3.0.0"
 sope = { path = "ext/sope" }
 thiserror = "2.0.18"
 
 [dev-dependencies]
+flate2 = "1.1.5"
 log = "0.4.29"
 env_logger = "0.11.8"

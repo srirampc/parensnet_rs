@@ -23,6 +23,8 @@ data/pbmc/adata.20K.5K.rmajor.h5
 data/pbmc/adata.20k.500.H100.par_puc.h5
 data/pbmc/adata.20k.500.h5ad
 data/pbmc/adata.20k.500.misidata.h5
+data/pbmc/adata.20K.0K500.h5ad
+data/pbmc/adata_leiden.20k.500.h5ad
 data/pbmc/pbmc800K.20K.h5ad
 data/pbmc/pbmc800K.20K.rmajor.h5
 data/pbmc/pbmc800K.30K.h5ad
